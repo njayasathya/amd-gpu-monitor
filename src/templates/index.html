@@ -1,0 +1,576 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>AMD GPU Monitor - Phoenix3</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background: linear-gradient(135deg, #1e3c72 0%, #2a5298 100%);
+            color: #fff;
+            padding: 20px;
+            min-height: 100vh;
+        }
+
+        .container {
+            max-width: 1400px;
+            margin: 0 auto;
+        }
+
+        .header {
+            text-align: center;
+            margin-bottom: 30px;
+            padding: 20px;
+            background: rgba(255, 255, 255, 0.1);
+            border-radius: 15px;
+            backdrop-filter: blur(10px);
+        }
+
+        .header h1 {
+            font-size: 2.5em;
+            margin-bottom: 10px;
+            text-shadow: 2px 2px 4px rgba(0,0,0,0.3);
+        }
+
+        .header .subtitle {
+            font-size: 1.2em;
+            opacity: 0.9;
+        }
+
+        .grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(350px, 1fr));
+            gap: 20px;
+            margin-bottom: 20px;
+        }
+
+        .card {
+            background: rgba(255, 255, 255, 0.1);
+            border-radius: 15px;
+            padding: 25px;
+            backdrop-filter: blur(10px);
+            border: 1px solid rgba(255, 255, 255, 0.2);
+            transition: transform 0.3s ease, box-shadow 0.3s ease;
+        }
+
+        .card:hover {
+            transform: translateY(-5px);
+            box-shadow: 0 10px 30px rgba(0, 0, 0, 0.3);
+        }
+
+        .card-title {
+            font-size: 1.3em;
+            margin-bottom: 20px;
+            display: flex;
+            align-items: center;
+            gap: 10px;
+        }
+
+        .card-title .icon {
+            font-size: 1.5em;
+        }
+
+        .metric {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin: 15px 0;
+            padding: 10px;
+            background: rgba(255, 255, 255, 0.05);
+            border-radius: 8px;
+        }
+
+        .metric-label {
+            font-size: 1em;
+            opacity: 0.9;
+        }
+
+        .metric-value {
+            font-size: 1.5em;
+            font-weight: bold;
+        }
+
+        .progress-bar {
+            width: 100%;
+            height: 30px;
+            background: rgba(0, 0, 0, 0.3);
+            border-radius: 15px;
+            overflow: hidden;
+            margin-top: 10px;
+            position: relative;
+        }
+
+        .progress-fill {
+            height: 100%;
+            background: linear-gradient(90deg, #4CAF50, #8BC34A);
+            transition: width 0.5s ease;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-weight: bold;
+            font-size: 0.9em;
+        }
+
+        .progress-fill.warning {
+            background: linear-gradient(90deg, #FF9800, #FFC107);
+        }
+
+        .progress-fill.danger {
+            background: linear-gradient(90deg, #F44336, #E91E63);
+        }
+
+        .temp-display {
+            font-size: 3em;
+            text-align: center;
+            margin: 20px 0;
+            text-shadow: 2px 2px 4px rgba(0,0,0,0.3);
+        }
+
+        .temp-display.high {
+            color: #FF9800;
+        }
+
+        .temp-display.critical {
+            color: #F44336;
+            animation: pulse 1s infinite;
+        }
+
+        @keyframes pulse {
+            0%, 100% { opacity: 1; }
+            50% { opacity: 0.7; }
+        }
+
+        .status-badge {
+            display: inline-block;
+            padding: 5px 15px;
+            border-radius: 20px;
+            font-size: 0.9em;
+            font-weight: bold;
+            background: rgba(76, 175, 80, 0.3);
+            border: 2px solid #4CAF50;
+        }
+
+        .footer {
+            text-align: center;
+            margin-top: 30px;
+            padding: 20px;
+            opacity: 0.7;
+            font-size: 0.9em;
+        }
+
+        .refresh-indicator {
+            position: fixed;
+            top: 20px;
+            right: 20px;
+            padding: 10px 20px;
+            background: rgba(76, 175, 80, 0.9);
+            border-radius: 25px;
+            font-size: 0.9em;
+            display: none;
+            animation: fadeIn 0.3s ease;
+        }
+
+        @keyframes fadeIn {
+            from { opacity: 0; transform: translateY(-10px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+
+        .error-message {
+            background: rgba(244, 67, 54, 0.2);
+            border: 2px solid #F44336;
+            padding: 15px;
+            border-radius: 10px;
+            text-align: center;
+            margin: 20px 0;
+        }
+
+        @media (max-width: 768px) {
+            .grid {
+                grid-template-columns: 1fr;
+            }
+            .header h1 {
+                font-size: 1.8em;
+            }
+        }
+
+        /* Loading indicator */
+        .loading {
+            text-align: center;
+            padding: 50px;
+            font-size: 1.5em;
+        }
+
+        .loading::after {
+            content: '...';
+            animation: dots 1.5s steps(4, end) infinite;
+        }
+
+        @keyframes dots {
+            0%, 20% { content: '.'; }
+            40% { content: '..'; }
+            60%, 100% { content: '...'; }
+        }
+
+        /* Process table */
+        .process-table {
+            width: 100%;
+            border-collapse: collapse;
+            margin-top: 10px;
+        }
+
+        .process-table th {
+            background: rgba(255, 255, 255, 0.1);
+            padding: 10px;
+            text-align: left;
+            font-weight: bold;
+            border-bottom: 2px solid rgba(255, 255, 255, 0.2);
+        }
+
+        .process-table td {
+            padding: 10px;
+            border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+        }
+
+        .process-table tr:hover {
+            background: rgba(255, 255, 255, 0.05);
+        }
+
+        .process-pid {
+            font-family: monospace;
+            color: #4CAF50;
+        }
+
+        .process-name {
+            font-weight: bold;
+        }
+
+        .process-cmdline {
+            opacity: 0.8;
+            font-size: 0.9em;
+            max-width: 500px;
+            overflow: hidden;
+            text-overflow: ellipsis;
+            white-space: nowrap;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <div class="header">
+            <h1>🎮 AMD GPU Monitor</h1>
+            <div class="subtitle">Phoenix3 Graphics • Real-time Monitoring</div>
+        </div>
+
+        <div id="error-container"></div>
+        <div id="loading" class="loading">Loading GPU metrics</div>
+
+        <div class="grid">
+            <!-- GPU Usage Card -->
+            <div class="card">
+                <div class="card-title">
+                    <span class="icon">📊</span>
+                    <span>GPU Utilization</span>
+                </div>
+                <div class="metric-value" id="gpu-usage" style="font-size: 3em; text-align: center;">0%</div>
+                <div class="progress-bar">
+                    <div class="progress-fill" id="gpu-usage-bar" style="width: 0%;">
+                        <span id="gpu-usage-text">0%</span>
+                    </div>
+                </div>
+            </div>
+
+            <!-- VRAM Card -->
+            <div class="card">
+                <div class="card-title">
+                    <span class="icon">💾</span>
+                    <span>Video Memory (VRAM)</span>
+                </div>
+                <div class="metric">
+                    <span class="metric-label">Used</span>
+                    <span class="metric-value" id="vram-used">0 GB</span>
+                </div>
+                <div class="metric">
+                    <span class="metric-label">Free</span>
+                    <span class="metric-value" id="vram-free">0 GB</span>
+                </div>
+                <div class="metric">
+                    <span class="metric-label">Total</span>
+                    <span class="metric-value" id="vram-total">0 GB</span>
+                </div>
+                <div class="progress-bar">
+                    <div class="progress-fill" id="vram-bar" style="width: 0%;">
+                        <span id="vram-percent">0%</span>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Temperature Card -->
+            <div class="card">
+                <div class="card-title">
+                    <span class="icon">🌡️</span>
+                    <span>Temperature</span>
+                </div>
+                <div id="temp-container">
+                    <div class="temp-display" id="main-temp">--°C</div>
+                </div>
+                <div id="additional-temps"></div>
+            </div>
+
+            <!-- Power & Performance Card -->
+            <div class="card">
+                <div class="card-title">
+                    <span class="icon">⚡</span>
+                    <span>Power & Performance</span>
+                </div>
+                <div class="metric">
+                    <span class="metric-label">Power Draw</span>
+                    <span class="metric-value" id="power-draw">-- W</span>
+                </div>
+                <div class="metric">
+                    <span class="metric-label">Performance Mode</span>
+                    <span class="status-badge" id="perf-mode">auto</span>
+                </div>
+            </div>
+
+            <!-- System Information Card -->
+            <div class="card">
+                <div class="card-title">
+                    <span class="icon">🖥️</span>
+                    <span>System Information</span>
+                </div>
+                <div id="system-info-container">
+                    <div style="text-align: center; padding: 20px; opacity: 0.7;">
+                        Loading system info...
+                    </div>
+                </div>
+            </div>
+
+            <!-- GPU Processes Card -->
+            <div class="card" style="grid-column: 1 / -1;">
+                <div class="card-title">
+                    <span class="icon">💻</span>
+                    <span>GPU Processes</span>
+                </div>
+                <div id="processes-container">
+                    <div style="text-align: center; padding: 20px; opacity: 0.7;">
+                        No GPU processes detected
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <div class="footer">
+            <p>Last updated: <span id="last-update">Never</span></p>
+            <p>Auto-refresh every 2 seconds</p>
+        </div>
+    </div>
+
+    <div class="refresh-indicator" id="refresh-indicator">
+        ↻ Updating...
+    </div>
+
+    <script>
+        let updateInterval;
+
+        function showRefreshIndicator() {
+            const indicator = document.getElementById('refresh-indicator');
+            indicator.style.display = 'block';
+            setTimeout(() => {
+                indicator.style.display = 'none';
+            }, 500);
+        }
+
+        function showError(message) {
+            const container = document.getElementById('error-container');
+            container.innerHTML = `<div class="error-message">⚠️ ${message}</div>`;
+        }
+
+        function clearError() {
+            document.getElementById('error-container').innerHTML = '';
+        }
+
+        function updateMetrics() {
+            showRefreshIndicator();
+            
+            fetch('/api/metrics')
+                .then(response => response.json())
+                .then(data => {
+                    clearError();
+                    
+                    // Hide loading indicator on first successful load
+                    const loadingDiv = document.getElementById('loading');
+                    if (loadingDiv) {
+                        loadingDiv.style.display = 'none';
+                    }
+                    
+                    // GPU Usage
+                    const gpuUsage = data.gpu_usage || 0;
+                    document.getElementById('gpu-usage').textContent = gpuUsage + '%';
+                    document.getElementById('gpu-usage-text').textContent = gpuUsage + '%';
+                    
+                    const usageBar = document.getElementById('gpu-usage-bar');
+                    usageBar.style.width = gpuUsage + '%';
+                    usageBar.className = 'progress-fill';
+                    if (gpuUsage > 80) usageBar.classList.add('danger');
+                    else if (gpuUsage > 50) usageBar.classList.add('warning');
+                    
+                    // VRAM
+                    if (data.vram) {
+                        document.getElementById('vram-used').textContent = data.vram.used + ' GB';
+                        document.getElementById('vram-free').textContent = data.vram.free + ' GB';
+                        document.getElementById('vram-total').textContent = data.vram.total + ' GB';
+                        document.getElementById('vram-percent').textContent = data.vram.usage_percent.toFixed(1) + '%';
+                        
+                        const vramBar = document.getElementById('vram-bar');
+                        vramBar.style.width = data.vram.usage_percent + '%';
+                        vramBar.className = 'progress-fill';
+                        if (data.vram.usage_percent > 90) vramBar.classList.add('danger');
+                        else if (data.vram.usage_percent > 70) vramBar.classList.add('warning');
+                    }
+                    
+                    // Temperature
+                    if (data.temperatures && data.temperatures.length > 0) {
+                        const mainTemp = data.temperatures[0].value;
+                        const tempDisplay = document.getElementById('main-temp');
+                        tempDisplay.textContent = mainTemp + '°C';
+                        tempDisplay.className = 'temp-display';
+                        
+                        if (mainTemp > 85) tempDisplay.classList.add('critical');
+                        else if (mainTemp > 70) tempDisplay.classList.add('high');
+                        
+                        // Additional temps
+                        if (data.temperatures.length > 1) {
+                            let additionalHtml = '';
+                            for (let i = 1; i < data.temperatures.length; i++) {
+                                const temp = data.temperatures[i];
+                                additionalHtml += `
+                                    <div class="metric">
+                                        <span class="metric-label">${temp.label}</span>
+                                        <span class="metric-value">${temp.value}°C</span>
+                                    </div>
+                                `;
+                            }
+                            document.getElementById('additional-temps').innerHTML = additionalHtml;
+                        }
+                    }
+                    
+                    // Power
+                    if (data.power) {
+                        document.getElementById('power-draw').textContent = data.power + ' W';
+                    }
+                    
+                    // Performance Level
+                    document.getElementById('perf-mode').textContent = data.performance_level || 'auto';
+                    
+                    // System Information
+                    const systemInfoContainer = document.getElementById('system-info-container');
+                    if (data.system_info) {
+                        let sysInfoHtml = '';
+                        const info = data.system_info;
+                        
+                        if (info.gpu_name) {
+                            sysInfoHtml += `
+                                <div class="metric">
+                                    <span class="metric-label">GPU Model</span>
+                                    <span class="metric-value" style="font-size: 1.1em;">${info.gpu_name}</span>
+                                </div>
+                            `;
+                        }
+                        
+                        if (info.pci_id) {
+                            sysInfoHtml += `
+                                <div class="metric">
+                                    <span class="metric-label">PCI ID</span>
+                                    <span class="metric-value" style="font-size: 1em; font-family: monospace;">${info.pci_id}</span>
+                                </div>
+                            `;
+                        }
+                        
+                        if (info.driver) {
+                            sysInfoHtml += `
+                                <div class="metric">
+                                    <span class="metric-label">Driver</span>
+                                    <span class="metric-value" style="font-size: 1em;">${info.driver}</span>
+                                </div>
+                            `;
+                        }
+                        
+                        if (info.vram_total) {
+                            sysInfoHtml += `
+                                <div class="metric">
+                                    <span class="metric-label">VRAM (Dedicated)</span>
+                                    <span class="metric-value" style="font-size: 1em;">${info.vram_total}</span>
+                                </div>
+                            `;
+                        }
+                        
+                        if (info.gtt_total) {
+                            sysInfoHtml += `
+                                <div class="metric">
+                                    <span class="metric-label">GTT (System RAM)</span>
+                                    <span class="metric-value" style="font-size: 1em;">${info.gtt_total}</span>
+                                </div>
+                            `;
+                        }
+                        
+                        if (info.kernel) {
+                            sysInfoHtml += `
+                                <div class="metric">
+                                    <span class="metric-label">Kernel Version</span>
+                                    <span class="metric-value" style="font-size: 0.9em; font-family: monospace;">${info.kernel}</span>
+                                </div>
+                            `;
+                        }
+                        
+                        systemInfoContainer.innerHTML = sysInfoHtml;
+                    }
+                    
+                    // GPU Processes
+                    const processesContainer = document.getElementById('processes-container');
+                    if (data.processes && data.processes.length > 0) {
+                        let processHtml = '<table class="process-table"><thead><tr>';
+                        processHtml += '<th>PID</th><th>Process</th><th>Command</th></tr></thead><tbody>';
+                        
+                        data.processes.forEach(proc => {
+                            processHtml += '<tr>';
+                            processHtml += `<td class="process-pid">${proc.pid}</td>`;
+                            processHtml += `<td class="process-name">${proc.name}</td>`;
+                            processHtml += `<td class="process-cmdline" title="${proc.cmdline}">${proc.cmdline}</td>`;
+                            processHtml += '</tr>';
+                        });
+                        
+                        processHtml += '</tbody></table>';
+                        processesContainer.innerHTML = processHtml;
+                    } else {
+                        processesContainer.innerHTML = '<div style="text-align: center; padding: 20px; opacity: 0.7;">No GPU processes detected</div>';
+                    }
+                    
+                    // Last update
+                    document.getElementById('last-update').textContent = new Date().toLocaleTimeString();
+                })
+                .catch(error => {
+                    console.error('Error fetching metrics:', error);
+                    showError('Failed to fetch GPU metrics. Please check if the server is running.');
+                });
+        }
+
+        // Initial update
+        updateMetrics();
+
+        // Auto-refresh every 2 seconds
+        updateInterval = setInterval(updateMetrics, 2000);
+
+        // Cleanup on page unload
+        window.addEventListener('beforeunload', () => {
+            clearInterval(updateInterval);
+        });
+    </script>
+</body>
+</html>

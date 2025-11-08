@@ -1,0 +1,61 @@
+version: '3.8'
+
+services:
+  amd-gpu-monitor:
+    build: .
+    container_name: amd-gpu-monitor
+    restart: unless-stopped
+    
+    ports:
+      - "5555:5555"
+    
+    # Mount GPU sysfs and device files (read-only for security)
+    volumes:
+      - /sys/class/drm:/sys/class/drm:ro
+      - /dev/dri:/dev/dri:ro
+    
+    # Grant access to GPU devices
+    devices:
+      - /dev/dri/card0:/dev/dri/card0
+      - /dev/dri/renderD128:/dev/dri/renderD128
+    
+    # Environment variables (optional)
+    environment:
+      - PORT=5555
+      - TZ=UTC
+    
+    # Security options
+    security_opt:
+      - no-new-privileges:true
+    
+    # Read-only root filesystem (for extra security)
+    # Commented out as Python might need temp files
+    # read_only: true
+    
+    # Resource limits (optional, adjust as needed)
+    deploy:
+      resources:
+        limits:
+          cpus: '0.5'
+          memory: 256M
+        reservations:
+          cpus: '0.1'
+          memory: 64M
+    
+    # Logging configuration
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "10m"
+        max-file: "3"
+    
+    # Network mode (bridge is default, host for direct access)
+    network_mode: bridge
+    
+    # Healthcheck
+    healthcheck:
+      test: ["CMD", "python3", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:5555/api/metrics')"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 5s
